@@ -1,13 +1,23 @@
-# tests/test_service.py
+# tests/test_service.
+
+from sqlalchemy import select
+
 from bridge.models import AlertStatus, AlertLog
 from bridge.repository import AlertRepository
 from bridge.schemas import AlertPayload
 from bridge.service import AlertService
-from sqlalchemy import select
+from tests.fakes import FakeOanda
 
 
-def make_service(db, enabled=True):
-    return AlertService(AlertRepository(db), {"EUR_USD"}, 1000, enabled)
+def make_service(db, enabled=True, oanda=None):
+    repo = AlertRepository(db)
+    return AlertService(
+        repo,
+        allowed_symbols={"EUR_USD"},
+        max_size=1000,
+        trading_enabled=enabled,
+        oanda=oanda or FakeOanda(),
+    )
 
 
 def make_payload(**overrides):
@@ -58,3 +68,13 @@ def test_kill_switch_rejects_buy_but_not_close(db):
 
     reason = db.scalar(select(AlertLog.reason).where(AlertLog.alert_id == "a1"))
     assert reason == "kill_switch"
+
+def test_buy_sends_positive_units_and_marks_executed(db):
+    payload = AlertPayload(passphrase="x", action="buy", symbol="EUR_USD", size=500, alert_id="a1")
+    fake = FakeOanda(result={"orderFillTransaction": {"id": "5"}})
+    service = make_service(db, oanda=fake)
+    service.handle_alert(payload)      # records the row
+    service.execute_alert(payload)
+    assert fake.calls == [("place_order", "EUR_USD", 500)]
+    row = db.execute(select(AlertLog).where(AlertLog.alert_id == "a1")).scalar_one()
+    assert row.status == AlertStatus.EXECUTED
