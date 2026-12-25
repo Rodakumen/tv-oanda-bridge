@@ -1,5 +1,7 @@
 # tests/test_service.
 
+import httpx
+
 from sqlalchemy import select
 
 from bridge.models import AlertStatus, AlertLog
@@ -112,3 +114,26 @@ def test_sell_sends_negative_units_and_marks_executed(db):
     assert fake.calls == [("place_order", "EUR_USD", -500)]
     row = db.execute(select(AlertLog).where(AlertLog.alert_id == "a1")).scalar_one()
     assert row.status == AlertStatus.EXECUTED
+
+def test_oanda_timeout_marks_failed_without_raising(db):
+    payload = make_payload()
+    fake = FakeOanda(error=httpx.ConnectTimeout("x"))
+    service = make_service(db, oanda=fake)
+    service.handle_alert(payload)
+    service.execute_alert(payload)
+
+    row = db.execute(select(AlertLog).where(AlertLog.alert_id == "a1")).scalar_one()
+    assert row.status == AlertStatus.FAILED
+    assert row.reason.startswith("oanda_error")
+
+def test_cancelled_order_is_marked_failed(db):
+    payload = make_payload()
+    fake = FakeOanda(result={"orderCreateTransaction": {}, "orderCancelTransaction": {}})
+    service = make_service(db, oanda=fake)
+    service.handle_alert(payload)
+    service.execute_alert(payload)
+
+    row = db.execute(select(AlertLog).where(AlertLog.alert_id == "a1")).scalar_one()
+    assert row.status == AlertStatus.FAILED
+    assert row.reason == "not_filled"
+
