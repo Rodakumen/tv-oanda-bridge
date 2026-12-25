@@ -78,3 +78,37 @@ def test_buy_sends_positive_units_and_marks_executed(db):
     assert fake.calls == [("place_order", "EUR_USD", 500)]
     row = db.execute(select(AlertLog).where(AlertLog.alert_id == "a1")).scalar_one()
     assert row.status == AlertStatus.EXECUTED
+
+def test_close_calls_close_position_and_marks_executed(db):
+    payload = AlertPayload(passphrase="x", action="close", symbol="EUR_USD", size=500, alert_id="a1")
+    fake = FakeOanda(result={"longOrderFillTransaction": {"id": "7"}})
+    service = make_service(db, oanda=fake)
+    service.handle_alert(payload)
+    service.execute_alert(payload)
+
+    assert fake.calls == [("close_position", "EUR_USD")]
+    row = db.execute(select(AlertLog).where(AlertLog.alert_id == "a1")).scalar_one()
+    assert row.status == AlertStatus.EXECUTED
+
+def test_close_with_no_position_is_executed_with_reason(db):
+    payload = AlertPayload(passphrase="x", action="close", symbol="EUR_USD", size=500, alert_id="a1")
+    fake = FakeOanda(result={"status": "no_position"})
+    service = make_service(db, oanda=fake)
+    service.handle_alert(payload)
+    service.execute_alert(payload)
+
+    assert fake.calls == [("close_position", "EUR_USD")]
+    row = db.execute(select(AlertLog).where(AlertLog.alert_id == "a1")).scalar_one()
+    assert row.reason == "no_position"
+    assert row.status == AlertStatus.EXECUTED
+
+def test_sell_sends_negative_units_and_marks_executed(db):
+    payload = make_payload(action="sell")
+    fake = FakeOanda(result={"orderFillTransaction": {"id": "6"}})
+    service = make_service(db, oanda=fake)
+    service.handle_alert(payload)
+    service.execute_alert(payload)
+
+    assert fake.calls == [("place_order", "EUR_USD", -500)]
+    row = db.execute(select(AlertLog).where(AlertLog.alert_id == "a1")).scalar_one()
+    assert row.status == AlertStatus.EXECUTED
