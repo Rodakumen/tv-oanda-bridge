@@ -69,3 +69,32 @@ def test_symbol_is_normalized():
     payload = valid_payload()
     payload["symbol"] = " eur_usd "
     assert AlertPayload(**payload).symbol == "EUR_USD"
+
+def test_valid_alert_is_scheduled(client, scheduled):
+    payload = valid_payload()
+
+    response = client.post("/webhook/tradingview", json=payload)
+    assert response.json() == {"status": "received"}
+    assert len(scheduled) == 1
+    assert scheduled[0].alert_id == payload["alert_id"]
+
+def test_duplicate_alert_is_not_scheduled_twice(client, scheduled):
+    payload = valid_payload()
+
+    first = client.post("/webhook/tradingview", json=payload)
+    second = client.post("/webhook/tradingview", json=payload)
+
+    assert first.json() == {"status": "received"}
+    assert second.json() == {"status": "duplicate"}
+    assert len(scheduled) == 1
+    assert scheduled[0].alert_id == payload["alert_id"]
+
+
+def test_rejected_alert_is_not_scheduled(client, scheduled):
+    payload = valid_payload()
+    payload["size"] = 50000
+
+    response = client.post("/webhook/tradingview", json=payload)
+
+    assert response.json() == {"status": "rejected"}
+    assert scheduled == []

@@ -49,3 +49,6 @@ class OandaClient:
         r = self.client.get(f"/v3/accounts/{self.account_id}/positions/{symbol}")
         r.raise_for_status()
         return r.json()
+
+    def close(self):
+        self.client.close()

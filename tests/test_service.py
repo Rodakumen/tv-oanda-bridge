@@ -137,3 +137,13 @@ def test_cancelled_order_is_marked_failed(db):
     assert row.status == AlertStatus.FAILED
     assert row.reason == "not_filled"
 
+def test_unexpected_error_marks_failed_with_internal_error(db):
+    payload = make_payload()
+    fake = FakeOanda(error=ValueError("both sides open"))
+    service = make_service(db, oanda=fake)
+    service.handle_alert(payload)
+    service.execute_alert(payload)
+
+    row = db.execute(select(AlertLog).where(AlertLog.alert_id == "a1")).scalar_one()
+    assert row.status == AlertStatus.FAILED
+    assert row.reason == "internal_error: ValueError"
