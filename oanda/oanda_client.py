@@ -8,12 +8,14 @@ PRACTICE_URL = "https://api-fxpractice.oanda.com"
 
 
 class OandaClient:
-    def __init__(self, token: str, account_id: str, base_url: str = PRACTICE_URL):
+    def __init__(self, token: str, account_id: str, base_url: str = PRACTICE_URL,
+                 transport: httpx.BaseTransport | None = None):
         self.account_id = account_id
         self.client = httpx.Client(
             base_url=base_url,
             headers={"Authorization": f"Bearer {token}"},
             timeout=10.0,
+            transport=transport,
         )
 
     def place_order(self, symbol: str, units: int) -> dict:
@@ -52,3 +54,4 @@ class OandaClient:
 
     def close(self):
         self.client.close()
+
