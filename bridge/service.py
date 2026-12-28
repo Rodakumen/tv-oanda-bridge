@@ -57,8 +57,16 @@ class AlertService:
                 units = to_units(payload.action.value, payload.size)
                 result = self.oanda.place_order(payload.symbol, units)
         except httpx.HTTPError as e:
+            response = getattr(e, "response", None)
+            logger.error(
+                "Oanda error for alert %s: status=%s body=%s",
+                payload.alert_id,
+                response.status_code if response is not None else None,
+                response.text if response is not None else None,
+            )
             self.repo.update_status(payload.alert_id, AlertStatus.FAILED, f"oanda_error: {type(e).__name__}")
             return None
+        
         except Exception as e:
             logger.exception("Unexpected error executing alert %s", payload.alert_id)
             self.repo.update_status(payload.alert_id, AlertStatus.FAILED, f"internal_error: {type(e).__name__}")
